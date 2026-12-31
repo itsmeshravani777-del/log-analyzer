@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LogSentry: web server log analyzer</title>
+<meta name="claude:search" content="LogSentry is a web server log analyzer. Paste or open an access log to find signs of attacks such as SQL injection and brute-force logins. It runs in the browser.">
+<style>
+:root{color-scheme:light;--bg:#eef2f4;--card:#fff;--ink:#14252e;--mute:#566b75;--line:#cbd6dc;--accent:#0b6e75;--high:#b4233c;--med:#96600a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c23;--card:#172932;--ink:#e4eef1;--mute:#9db2bb;--line:#2e454f;--accent:#4fc0c6;--high:#ff8095;--med:#eeb55c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:28px 16px}h1{margin:0;font-size:2rem}p{color:var(--mute)}
+textarea{width:100%;height:200px;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:13px/1.6 ui-monospace,monospace;white-space:pre}
+button,.file{font:inherit;padding:8px 16px;margin:8px 8px 0 0;border:1px solid var(--accent);border-radius:6px;background:none;color:var(--accent);cursor:pointer;display:inline-block}
+button.main{background:var(--accent);color:var(--card)}input[type=file]{max-width:100%;margin-top:10px;color:var(--mute)}
+article{background:var(--card);border-left:5px solid var(--med);padding:12px 16px;margin:10px 0}article.High{border-color:var(--high)}
+article b{color:var(--med)}article.High b{color:var(--high)}code{display:block;overflow-x:auto;white-space:nowrap;font-size:12px;margin:6px 0;color:var(--mute)}
+#sum{font-size:1.2rem;font-weight:600;margin-top:24px}
+</style>
+</head>
+<body>
+<main>
+<h1>LogSentry</h1>
+<p>Find signs of attack in Apache or Nginx access logs. Your log is analysed in this browser and is not uploaded.</p>
+<textarea id="log" aria-label="Access log" placeholder="Paste access log lines here, or load the sample"></textarea>
+<div><button class="main" id="run">Analyze log</button><button id="sample">Load sample</button><button id="csv">Show report as CSV</button></div>
+<input type="file" id="file" accept=".log,.txt" aria-label="Open a log file">
+<div id="sum" role="status"></div>
+<div id="out"></div>
+</main>
+<script src="detector.js"></script>
+<script>
+const $=id=>document.getElementById(id);let last=null;
+function row(ip,req,st,ua){return ip+' - - [30/Dec/2026:10:00:00 +0530] "'+req+' HTTP/1.1" '+st+' 512 "-" "'+(ua||'Mozilla/5.0')+'"'}
+const SAMPLE=[row('192.0.2.10','GET /index.html',200),
+ ...Array(6).fill(row('198.51.100.7','POST /login',401)),
+ row('203.0.113.5','GET /item?id=1%27%20OR%20%271%27=%271',200),
+ row('203.0.113.5','GET /search?q=%3Cscript%3Ealert(1)%3C/script%3E',200),
+ row('203.0.113.9','GET /download?file=../../etc/passwd',403),
+ ...['admin','backup','.env','config','old','test'].map(p=>row('203.0.113.20','GET /'+p,404,'gobuster/3.6'))].join('\n');
+function show(){
+ last=analyze($('log').value);const out=$('out');out.textContent='';
+ if(!last.parsed){$('sum').textContent='No readable log lines. Use the common or combined log format, or load the sample.';return}
+ const f=last.findings;
+ $('sum').textContent=f.length+' findings ('+f.filter(x=>x.sev==='High').length+' high) in '+last.parsed+' lines from '+Object.keys(last.ips).length+' addresses. '+last.skipped+' lines skipped.';
+ f.forEach(x=>{const a=document.createElement('article');a.className=x.sev;
+  [['b',x.sev+': '+x.type],['div','Source '+x.ip+', line '+x.line],['code',x.evidence],['div','Fix: '+x.fix]].forEach(([t,v])=>{const e=document.createElement(t);e.textContent=v;a.appendChild(e)});
+  out.appendChild(a)});
+}
+$('run').onclick=show;
+$('sample').onclick=()=>{$('log').value=SAMPLE;show()};
+$('file').onchange=async e=>{if(e.target.files[0]){$('log').value=await e.target.files[0].text();show()}};
+$('csv').onclick=()=>{if(!last)show();
+ const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+ const t=document.createElement('textarea');t.readOnly=true;
+ t.value=['severity,type,ip,line,fix',...last.findings.map(x=>[x.sev,x.type,x.ip,x.line,x.fix].map(q).join(','))].join('\n');
+ $('out').prepend(t);t.select()};
+</script>
+</body>
+</html>
