@@ -2,7 +2,7 @@
 
 A browser-based analyzer for Apache and Nginx access logs, built as a cybersecurity capstone project.
 
-**Live demo:** https://YOUR-USERNAME.github.io/log-analyzer/
+**Live demo:** https://itsmeshravani777-del.github.io/log-analyzer/
 
 ## What it detects
 
